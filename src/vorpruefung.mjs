@@ -1,9 +1,10 @@
 // Sicherheitsprüfung vor jedem MiniBench-Lauf (Betreiber 13.12.2026: „nach bestandener Sicherheitsprüfung MiniBench
 // starten“). Prüft ohne Kosten, ob der Lauf beginnen darf, und schreibt weiter=ja|nein nach $GITHUB_OUTPUT.
 //  - Secrets fehlen (vor dem Betreiberschritt A-0065): weiter=nein, Exit 0. Kein roter Lauf je Takt.
-//  - Zugangsdaten ungültig (HTTP 401 oder 403): Workflow abschalten, Exit 1. Einmal rot, danach kein Takt mehr;
+//  - Zugangsdaten ungültig (HTTP 401): Workflow abschalten, Exit 1. Einmal rot, danach kein Takt mehr;
 //    Wiedereinschalten nur von Hand nach neuer Hinterlegung.
-//  - Netz- oder Anbieterfehler (Zeitüberschreitung, 429, 5xx): weiter=nein, Exit 0. Der nächste Takt prüft erneut.
+//  - Netz- oder Anbieterfehler (Zeitüberschreitung, 403, 429, 5xx): weiter=nein, Exit 0. Der nächste Takt prüft erneut.
+//    403 zählt nicht als ungültig: Cloudflare vor metaculus.com antwortet so auch bei gültigem Token (Prüfbefund 13.12.).
 // Anthropic: GET /v1/models?limit=1 (kostenlos, keine Tokens). Metaculus: GET /api/posts/?limit=1 mit Token; ein
 // ungültiger Token ergibt dort 401. Werte von Zugangsdaten erscheinen nie in der Ausgabe.
 // Aufruf im Workflow: node src/vorpruefung.mjs   (braucht nur Node, keine Abhängigkeiten)
@@ -18,7 +19,7 @@ const ZEITLIMIT_MS = 20_000;
 
 export function bewerte(status) {
   if (status >= 200 && status < 300) return "ok";
-  if (status === 401 || status === 403) return "ungueltig";
+  if (status === 401) return "ungueltig";
   return "unklar";
 }
 

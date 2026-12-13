@@ -18,10 +18,10 @@ function fake({ anthropic = 200, metaculus = 200, wirft = null } = {}) {
 
 function sammler() { const zeilen = []; return { log: (z) => zeilen.push(String(z)), zeilen }; }
 
-test("bewerte: 2xx ok, 401/403 ungueltig, sonst unklar", () => {
+test("bewerte: 2xx ok, 401 ungueltig, sonst unklar (auch 403, etwa Cloudflare)", () => {
   assert.equal(bewerte(200), "ok");
   assert.equal(bewerte(401), "ungueltig");
-  assert.equal(bewerte(403), "ungueltig");
+  assert.equal(bewerte(403), "unklar");
   for (const s of [0, 429, 500, 503, 404]) assert.equal(bewerte(s), "unklar");
 });
 
@@ -52,14 +52,14 @@ test("gültige Zugangsdaten: weiter, Kopfzeilen korrekt, Werte nie in der Ausgab
 });
 
 test("ungültiger Schlüssel bei einem Anbieter: abschalten", async () => {
-  for (const [anthropic, metaculus] of [[401, 200], [200, 401], [403, 200], [200, 403]]) {
+  for (const [anthropic, metaculus] of [[401, 200], [200, 401]]) {
     const r = await vorpruefen({ env: GEHEIM, fetchFn: fake({ anthropic, metaculus }).fn, log: () => {} });
     assert.deepEqual([r.weiter, r.abschalten, r.grund], [false, true, "ungueltig"]);
   }
 });
 
 test("Netz- oder Anbieterfehler: kein Lauf, nicht abschalten", async () => {
-  for (const opt of [{ anthropic: 500 }, { metaculus: 429 }, { wirft: "anthropic" }, { wirft: "metaculus" }]) {
+  for (const opt of [{ anthropic: 500 }, { metaculus: 429 }, { metaculus: 403 }, { anthropic: 403 }, { wirft: "anthropic" }, { wirft: "metaculus" }]) {
     const s = sammler();
     const r = await vorpruefen({ env: GEHEIM, fetchFn: fake(opt).fn, log: s.log });
     assert.deepEqual([r.weiter, r.abschalten, r.grund], [false, false, "unklar"]);
