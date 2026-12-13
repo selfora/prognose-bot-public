@@ -1,0 +1,90 @@
+# Probelauf von Hand (kein Zeitplan). Kostet nur Actions-Minuten, wenn jemand ihn startet.
+# Zeitlimit 15 Minuten; die Kostenbremse im Code stoppt vor jeder Frage, wenn das Monatsbudget nicht reicht.
+name: Probelauf
+
+on:
+  workflow_dispatch:
+    inputs:
+      turnier:
+        description: "Turnier: bot-testing-area, minibench oder Turnier-ID"
+        required: true
+        default: "bot-testing-area"
+      max_fragen:
+        description: "Höchstens so viele Fragen in diesem Lauf (1-20)"
+        required: true
+        default: "3"
+      trocken:
+        description: "ja = nur berechnen, nichts an Metaculus senden"
+        required: true
+        default: "nein"
+      modell:
+        description: "Modell (Preis muss in src/config.mjs stehen)"
+        required: true
+        default: "claude-opus-5-5"
+        type: choice
+        options: [claude-opus-5-5, claude-sonnet-5-5]
+      effort:
+        description: "effort für Recherche und Prognose"
+        required: true
+        default: "medium"
+        type: choice
+        options: [low, medium, high]
+      nur:
+        description: "Optional: nur diese Post-IDs, kommagetrennt (Modellvergleich; im Trockenlauf auch bereits prognostizierte)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+  issues: read
+
+concurrency:
+  group: prognose-bot
+  cancel-in-progress: false
+
+jobs:
+  lauf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # neuester Stand des Zweigs statt des Stands beim Auslösen: wartende Läufe sehen so die Kosten der vorigen
+          ref: ${{ github.ref_name }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm test
+      - name: Prognosen
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          METACULUS_TOKEN: ${{ secrets.METACULUS_TOKEN }}
+          BUDGET_USD_MONAT: ${{ vars.BUDGET_USD_MONAT }}
+          BOT_AKTIV: ${{ vars.BOT_AKTIV }}
+          TURNIER: ${{ inputs.turnier }}
+          MAX_FRAGEN: ${{ inputs.max_fragen }}
+          TROCKEN: ${{ inputs.trocken }}
+          MODELL: ${{ inputs.modell }}
+          EFFORT_RECHERCHE: ${{ inputs.effort }}
+          EFFORT_PROGNOSE: ${{ inputs.effort }}
+          NUR: ${{ inputs.nur }}
+          # Stoppprüfung (src/stopp.mjs): eigene STOPP-Issues und zentraler Not-Aus der Steuerung
+          GITHUB_TOKEN: ${{ github.token }}
+          STEUERUNG_LESEN: ${{ secrets.STEUERUNG_LESEN }}
+        run: |
+          set -- --turnier "$TURNIER" --max-fragen "$MAX_FRAGEN"
+          if [ "$TROCKEN" = "ja" ]; then set -- "$@" --trocken; fi
+          if [ -n "$NUR" ]; then set -- "$@" --nur "$NUR"; fi
+          node src/main.mjs "$@"
+      - name: Protokoll sichern
+        if: always()
+        run: |
+          if [ -z "$(git status --porcelain protokoll)" ]; then echo "Kein neues Protokoll."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add protokoll
+          git commit -m "Protokoll Probelauf ${{ github.run_id }}"
+          git pull --rebase
+          git push

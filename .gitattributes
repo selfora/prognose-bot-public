@@ -1,0 +1,3 @@
+* text=auto eol=lf
+# Protokolle sind reine Anhängedateien: parallele Läufe dürfen beim Sichern nicht kollidieren (sonst gehen Kostenbuchungen verloren).
+protokoll/*.jsonl merge=union

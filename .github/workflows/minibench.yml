@@ -1,0 +1,90 @@
+# MiniBench-Vortest (E-006). Vorbereitet am 11.12.2026; derzeit NUR Handstart.
+# Zeitplan: absichtlich nicht aktiv (Betreiber 11.12.2026: „Noch keinen automatischen Zeitplan aktivieren“).
+# Aktivierung nur nach ausdrücklicher Betreiberfreigabe: den auskommentierten schedule-Block unten einkommentieren.
+# MiniBench-Fragen sind 3 h offen, daher Takt 2 h. Schutz in dieser Reihenfolge:
+#   1. Minutenbremse (src/minutenbremse.mjs): Repository-Minuten im Monat, Grenze MINUTEN_MONAT (Standard 300);
+#      bei Erreichen schaltet sich dieser Workflow selbst ab.
+#   2. Kostenbremse im Code: Monatsbudget BUDGET_USD_MONAT (Standard 10 USD), 1,20 USD Reserve je Frage.
+#   3. Ausgabenlimit des Arbeitsbereichs in der Claude Console (10 USD).
+#   4. Aus-Schalter BOT_AKTIV=nein; Job-Limit 15 Min., nach 9 Min. keine neue Frage.
+#   5. Stoppprüfung vor dem Lauf und vor jeder Frage: Issue „STOPP“ hier oder zentraler Not-Aus (src/stopp.mjs).
+# Modell (Betreiber 13.12.2026, vorläufig): claude-sonnet-5-5 mit effort high.
+name: MiniBench
+
+on:
+  workflow_dispatch:
+    inputs:
+      max_fragen:
+        description: "Höchstens so viele Fragen in diesem Lauf (1-20)"
+        required: true
+        default: "8"
+      trocken:
+        description: "ja = nur berechnen, nichts an Metaculus senden"
+        required: true
+        default: "nein"
+  # schedule:
+  #   - cron: "7 */2 * * *"   # alle 2 h zur Minute 7; NICHT aktiv ohne Betreiberfreigabe
+
+permissions:
+  contents: write
+  actions: write
+  issues: read
+
+concurrency:
+  group: prognose-bot
+  cancel-in-progress: false
+
+jobs:
+  lauf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # neuester Stand des Zweigs statt des Stands beim Auslösen: wartende Läufe sehen so die Kosten der vorigen
+          ref: ${{ github.ref_name }}
+      - name: Minutenbremse
+        id: bremse
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          MINUTEN_MONAT: ${{ vars.MINUTEN_MONAT }}
+          WORKFLOW_DATEI: minibench.yml
+        run: node src/minutenbremse.mjs
+      - if: steps.bremse.outputs.weiter == 'ja'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+      - if: steps.bremse.outputs.weiter == 'ja'
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - if: steps.bremse.outputs.weiter == 'ja'
+        run: npm test
+      - name: Prognosen
+        if: steps.bremse.outputs.weiter == 'ja'
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          METACULUS_TOKEN: ${{ secrets.METACULUS_TOKEN }}
+          BUDGET_USD_MONAT: ${{ vars.BUDGET_USD_MONAT }}
+          BOT_AKTIV: ${{ vars.BOT_AKTIV }}
+          MAX_FRAGEN: ${{ inputs.max_fragen || '8' }}
+          MODELL: claude-sonnet-5-5
+          EFFORT_RECHERCHE: high
+          EFFORT_PROGNOSE: high
+          # Stoppprüfung (src/stopp.mjs): eigene STOPP-Issues und zentraler Not-Aus der Steuerung
+          GITHUB_TOKEN: ${{ github.token }}
+          STEUERUNG_LESEN: ${{ secrets.STEUERUNG_LESEN }}
+          TROCKEN: ${{ inputs.trocken || 'nein' }}
+        run: |
+          set -- --turnier minibench --max-fragen "$MAX_FRAGEN"
+          if [ "$TROCKEN" = "ja" ]; then set -- "$@" --trocken; fi
+          node src/main.mjs "$@"
+      - name: Protokoll sichern
+        if: always()
+        run: |
+          if [ -z "$(git status --porcelain protokoll)" ]; then echo "Kein neues Protokoll."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add protokoll
+          git commit -m "Protokoll MiniBench ${{ github.run_id }}"
+          git pull --rebase
+          git push
