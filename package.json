@@ -8,7 +8,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "test": "node --test test/cdf.test.mjs test/aggregation.test.mjs test/budget.test.mjs test/metaculus.test.mjs test/ablauf.test.mjs test/minutenbremse.test.mjs test/stopp.test.mjs test/export.test.mjs",
+    "test": "node --test test/cdf.test.mjs test/aggregation.test.mjs test/budget.test.mjs test/metaculus.test.mjs test/ablauf.test.mjs test/minutenbremse.test.mjs test/stopp.test.mjs test/export.test.mjs test/vorpruefung.test.mjs",
     "liste": "node src/main.mjs --turnier bot-testing-area --nur-liste"
   },
   "dependencies": {
