@@ -56,8 +56,10 @@ und MiniBench. Bots ohne Mensch in der Schleife sind dort ausdrücklich zugelass
     Notbremse gegen Endlosläufe). Bei Erreichen schaltet sich der MiniBench-Workflow selbst ab.
 - **MiniBench (`.github/workflows/minibench.yml`):**
   - Turnier `minibench`, Fragen jeweils 3 Stunden offen.
-  - Derzeit nur Handstart. Der Zeitplan alle 2 Stunden steht auskommentiert in der Datei und wird nur nach Freigabe
-    aktiviert.
+  - Zeitplan alle 2 Stunden, aktiv seit der Betreiberfreigabe vom 13.12.2026.
+  - Jeder Lauf beginnt mit einer kostenlosen Sicherheitsprüfung (`src/vorpruefung.mjs`): Secrets vorhanden,
+    Anthropic-Schlüssel und Metaculus-Token gültig. Fehlt etwas oder antwortet ein Anbieter nicht, endet der Lauf ohne
+    Prognose. Ungültige Zugangsdaten schalten den Workflow ab; wieder eingeschaltet wird nur von Hand.
 - **Ablehnungen:** Lehnt das Modell eine Frage ab, wird sie ausgelassen und protokolliert. Ausweichmodelle gibt es
   absichtlich nicht, damit die Kostenrechnung genau bleibt.
 - **Zugangsdaten:** nur als GitHub-Secrets. Sie stehen nie im Code oder im Protokoll.
